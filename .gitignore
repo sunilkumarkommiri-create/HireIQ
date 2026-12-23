@@ -1,0 +1,40 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+*.egg-info/
+
+# JavaScript
+node_modules/
+dist/
+.vite/
+npm-debug.log*
+
+# Local data and personal files
+uploads/
+*.pdf
+*.dump
+*.backup
+*.sql
+*.sqlite*
+*.db
+*.log
+*.zip
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

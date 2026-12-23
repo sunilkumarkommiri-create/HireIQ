@@ -1,4 +1,5 @@
 """First-party HireIQ account authentication for local development."""
+import os
 import hashlib
 import hmac
 import re
@@ -11,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, SecretStr
 
-from database import ENV_PATH, db_connection
+from database import ENV_PATH, cloud_mode, db_connection
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
@@ -25,6 +26,7 @@ EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+", re.ASCII)
 class RegisterRequest(BaseModel):
     email: str
     password: SecretStr
+    invite_code: SecretStr | None = None
 
 
 class UserOut(BaseModel):
@@ -69,9 +71,9 @@ def verify_password(password, encoded):
 
 
 def jwt_secret():
-    secret = dotenv_values(ENV_PATH, interpolate=False).get("JWT_SECRET")
+    secret = os.getenv("JWT_SECRET") if cloud_mode() else dotenv_values(ENV_PATH, interpolate=False).get("JWT_SECRET")
     if not secret or len(secret) < 43:
-        raise HTTPException(503, "Run setup_auth.py to initialize authentication.")
+        raise HTTPException(503, "Authentication is not configured.")
     return secret
 
 
@@ -106,6 +108,13 @@ def find_user_by_email(email):
 
 @router.post("/register", response_model=UserOut, status_code=201)
 def register(request: RegisterRequest):
+    if cloud_mode():
+        configured = os.getenv("HIREIQ_INVITE_CODE", "")
+        submitted = request.invite_code.get_secret_value() if request.invite_code else ""
+        if len(configured) < 24:
+            raise HTTPException(503, "Cloud registration is not configured.")
+        if len(submitted) > 256 or not hmac.compare_digest(submitted.encode("utf-8"), configured.encode("utf-8")):
+            raise HTTPException(403, "A valid invitation code is required. Contact the project owner.")
     email = normalize_email(request.email)
     password = request.password.get_secret_value()
     if not 12 <= len(password) <= 128:

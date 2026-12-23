@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { api, login, ApiError } from './api.js';
 import './styles.css';
 
+const CLOUD_DEMO = import.meta.env.VITE_HIREIQ_CLOUD === '1';
+
 const SAMPLE = {
   resume_text: 'Computer Science graduate skilled in Python, Java, React, MongoDB and REST APIs. Built a full-stack service booking project with authentication, database integration and responsive UI. Familiar with Git and software testing.',
   job_description: 'Software Engineer with Python, FastAPI, PostgreSQL, Docker and REST API skills. Build maintainable backend services, integrate databases and write automated tests. Experience with React is a plus.',
@@ -31,6 +33,7 @@ function Auth({ onLogin, notice }) {
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -46,8 +49,8 @@ function Auth({ onLogin, notice }) {
     const signal = controller.current.signal;
     try {
       if (register) {
-        await api('/auth/register', { method: 'POST', body: { email: email.trim(), password }, signal });
-        setMode('login'); setPassword(''); setVisible(false);
+        await api('/auth/register', { method: 'POST', body: { email: email.trim(), password, ...(CLOUD_DEMO ? { invite_code: inviteCode } : {}) }, signal });
+        setMode('login'); setPassword(''); setInviteCode(''); setVisible(false);
         setMessage('Account created. Sign in to continue.');
       } else {
         const { access_token: token } = await login(email, password, signal);
@@ -60,7 +63,7 @@ function Auth({ onLogin, notice }) {
     } finally { if (!signal.aborted) setBusy(false); }
   }
   function switchMode() {
-    setMode(register ? 'login' : 'register'); setError(''); setMessage(''); setPassword(''); setVisible(false);
+    setMode(register ? 'login' : 'register'); setError(''); setMessage(''); setPassword(''); setInviteCode(''); setVisible(false);
   }
   return <main className="auth-layout">
     <section className="auth-aside">
@@ -86,10 +89,11 @@ function Auth({ onLogin, notice }) {
           <input id="email" type="email" placeholder="you@example.com" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" maxLength={254} required disabled={busy} />
           <label htmlFor="password">Password</label>
           <div className="password-wrap"><input id="password" type={visible ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 12 : 1} maxLength={128} placeholder={register ? 'At least 12 characters' : 'Enter your password'} required disabled={busy} /><button className="password-toggle" type="button" onClick={() => setVisible(v => !v)} aria-label={visible ? 'Hide password' : 'Show password'}>{visible ? 'Hide' : 'Show'}</button></div>
+          {register && CLOUD_DEMO && <><label htmlFor="invite-code">Invitation code</label><input id="invite-code" type="password" autoComplete="off" value={inviteCode} maxLength={256} required disabled={busy} onChange={e => setInviteCode(e.target.value)} placeholder="Request a code from the project owner" /></>}
           <button className="primary wide" disabled={busy}>{busy ? <Loading /> : register ? 'Create account' : 'Sign in'}</button>
         </form>
         <div className="auth-switch">{register ? 'Already registered?' : 'New to HireIQ?'} <button className="text-button" onClick={switchMode} disabled={busy}>{register ? 'Sign in' : 'Create an account'}</button></div>
-        <p className="auth-note">Sessions expire after 30 minutes. Signing out or refreshing this page clears your session.</p>
+        <p className="auth-note">{CLOUD_DEMO && <>Portfolio demo · Registration requires an invitation. Use sample data only. <br /></>}Sessions expire after 30 minutes. Signing out or refreshing this page clears your session.</p>
       </div>
     </section>
   </main>;
@@ -251,7 +255,7 @@ function Workspace({ user, token, onLogout }) {
             <textarea id="resume" value={resume} onChange={e => setResume(e.target.value)} placeholder="Paste your experience, skills and projects here, or import a PDF above." rows={7} maxLength={30000} minLength={20} required disabled={!!busy} />
             <div className="field-heading"><label htmlFor="job">Job description</label><span>{job.length.toLocaleString()} / 15,000</span></div>
             <textarea id="job" value={job} onChange={e => setJob(e.target.value)} rows={6} placeholder="Paste the requirements for the job you're preparing for." maxLength={15000} minLength={20} required disabled={!!busy} />
-            <p className="privacy-note">Resume and job text are sent to Gemini when you generate results. AI outputs and job descriptions are saved to your account. Remove sensitive information before submitting.</p>
+            <p className="privacy-note">Resume and job text are sent to Gemini when you generate results. AI outputs and job descriptions are saved to your account. {CLOUD_DEMO ? 'This hosted demo is for fictional test data only. Do not submit personal information.' : 'Remove sensitive information before submitting.'}</p>
             <Alert>{error}</Alert><Alert type="success">{message}</Alert>
             <button className="primary wide" disabled={!!busy || !formValid}>{busy === 'generate' ? <Loading>Generating results…</Loading> : busy === 'extract' ? <Loading>Extracting text…</Loading> : interview ? 'Generate practice questions' : 'Analyze resume'} {!busy && <span aria-hidden="true"> →</span>}</button>
           </form>

@@ -1,4 +1,7 @@
 """Local PostgreSQL connection and version-one HireIQ schema."""
+import os
+import ssl
+from urllib.parse import urlsplit, unquote
 from pathlib import Path
 from contextlib import contextmanager
 
@@ -9,20 +12,37 @@ ENV_PATH = Path(__file__).with_name(".env")
 REQUIRED_TABLES = {"users", "resume_analyses", "interview_sessions"}
 
 
+def cloud_mode():
+    return os.getenv("HIREIQ_CLOUD") == "1"
+
+
 @contextmanager
 def db_connection(password=None):
-    if password is None:
-        password = dotenv_values(ENV_PATH, interpolate=False).get("DB_PASSWORD")
-    if not password:
-        raise RuntimeError("Run setup_db.py first.")
-    connection = Connection(
-        user="hireiq_app",
-        host="127.0.0.1",
-        port=5432,
-        database="hireiq",
-        password=password,
-        timeout=5,
-    )
+    if cloud_mode():
+        url = urlsplit(os.environ.get("DATABASE_URL", ""))
+        if url.scheme not in ("postgres", "postgresql") or not (
+            url.hostname and url.username and url.password and url.path.lstrip("/")
+        ):
+            raise RuntimeError("Configure DATABASE_URL.")
+        # Enforce verified TLS for the managed database; never log its connection string.
+        connection = Connection(
+            user=unquote(url.username),
+            password=unquote(url.password),
+            host=url.hostname,
+            port=url.port or 5432,
+            database=unquote(url.path.lstrip("/")),
+            timeout=15,
+            ssl_context=ssl.create_default_context(),
+        )
+    else:
+        if password is None:
+            password = dotenv_values(ENV_PATH, interpolate=False).get("DB_PASSWORD")
+        if not password:
+            raise RuntimeError("Run setup_db.py first.")
+        connection = Connection(
+            user="hireiq_app", host="127.0.0.1", port=5432,
+            database="hireiq", password=password, timeout=5,
+        )
     try:
         yield connection
     finally:
@@ -67,7 +87,7 @@ def get_tables(conn):
     return sorted(REQUIRED_TABLES.intersection(row[0] for row in rows))
 
 
-def initialize_schema(password):
+def initialize_schema(password=None):
     """Idempotent initialization; do not drop or overwrite records."""
     with db_connection(password) as conn:
         conn.run("BEGIN")
